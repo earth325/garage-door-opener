@@ -1,0 +1,61 @@
+esphome:
+  name: garage-door-controller
+  friendly_name: Garage Door Controller
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# Enable logging over USB serial and ESPHome API
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret garage_door_controller__encryption_key
+ota:
+  platform: esphome
+
+# 1. Import the Ring MQTT Sensor from Home Assistant
+binary_sensor:
+  - platform: homeassistant
+    id: garage_door_closed
+    # Replace the entity_id below with your actual Ring sensor entity in Home Assistant
+    entity_id: #YOUR SENSOR ID
+
+# 2. 5V Relay Output (IN on GPIO 26, momentary 500ms press for Security+ 2.0 button/remote)
+switch:
+  - platform: gpio
+    pin:
+      number: GPIO26
+      inverted: false  # Keep false when relay jumper is set to HIGH-level trigger
+    id: garage_relay
+    restore_mode: ALWAYS_OFF
+    internal: true
+    on_turn_on:
+      - delay: 500ms
+      - switch.turn_off: garage_relay
+
+# 3. Garage Door Cover Entity for Home Assistant
+cover:
+  - platform: template
+    name: "Garage Door"
+    device_class: garage
+    lambda: |-
+      // Checks the state of the Ring sensor imported from HA
+      // Note: If your HA sensor reports 'ON' when OPEN, you may need to swap COVER_CLOSED and COVER_OPEN here
+      if (id(garage_door_closed).state) {
+        return COVER_OPEN;
+      } else {
+        return COVER_CLOSED;
+      }
+    open_action:
+      - switch.turn_on: garage_relay
+    close_action:
+      - switch.turn_on: garage_relay
+    stop_action:
+      - switch.turn_on: garage_relay
